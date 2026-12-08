@@ -1,4 +1,9 @@
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// La sesión vive solo en memoria: al salir, cerrar o recargar la página hay que volver a entrar
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+// Borra sesiones que hayan quedado guardadas en el navegador antes de este cambio
+Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
+// Si se regresa con el botón "Atrás", se recarga para no mostrar los datos anteriores
+window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LEVELS = ["Pre-A1","A1","A2","B1","B2","C1"];
