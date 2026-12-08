@@ -31,4 +31,4 @@ const CARRERAS = [
 const MODALIDADES = ["Escolarizada", "Mixta"];
 // ===== ACCESO =====
 const DOMINIO_PERMITIDO = "@utna.edu.mx";   // solo correos institucionales
-const ROL_PERMITIDO = "Developer";          // rol (tabla usuarios) que puede entrar
+const ROLES_PERMITIDOS = ["Developer", "Empleado"];   // roles (tabla usuarios) que pueden entrar

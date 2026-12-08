@@ -25,7 +25,7 @@ $("#out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 async function start(u) {
   // Comprobación de comodidad; el control real lo hacen las reglas (RLS) de la base de datos
   const { data: p } = await sb.from("usuarios").select("nombre,email,rol,activo").eq("id", u.id).maybeSingle();
-  if (!emailOk(u.email || "") || !p || !p.activo || p.rol !== ROL_PERMITIDO) {
+  if (!emailOk(u.email || "") || !p || !p.activo || !ROLES_PERMITIDOS.includes(p.rol)) {
     await sb.auth.signOut(); return showLogin("No tienes permiso para entrar a este sistema.");
   }
   profile = p; user = u; $("#login").classList.add("hide"); $("#app").classList.remove("hide"); $("#help").classList.remove("hide");
@@ -39,7 +39,11 @@ async function load() {
   if (error) $("#warn").textContent = "No se pudieron cargar los alumnos. Revisa tu conexión e inténtalo de nuevo.";
   rows = data || []; fillFilters(); render();
 }
-async function log(accion, detalle) { await sb.from("historial_cambios").insert({ usuario_id: user.id, accion, detalle }); }
+// accion solo admite 'Alta', 'Edición' o 'Eliminación' (así lo exige la tabla)
+async function log(accion, detalle, alumno_nombre = null) {
+  const { error } = await sb.from("historial_cambios").insert({ usuario_id: user.id, accion, alumno_nombre, detalle });
+  if (error) console.error("Historial:", error.message);
+}
 
 // ---------- Filtros y tabla ----------
 const act = () => rows.filter(r => r.estado === "activo");
@@ -133,8 +137,8 @@ $("#sOk").onclick = async () => {
   if (o.total_toeic == null && (o.toeic_listening != null || o.toeic_reading != null)) o.total_toeic = (o.toeic_listening || 0) + (o.toeic_reading || 0);
   if (!okRow(o)) return alert("Revisa los datos: Total Listening/Reading 0–100, TOEIC Listening/Reading 0–495, Total TOEIC 0–990 y nombre de máximo 120 caracteres.");
   let error;
-  if (editing) { o.corregido = true; ({ error } = await sb.from("alumnados").update(o).eq("id", editing.id)); if (!error) await log("editar_alumno", { id: editing.id, antes: editing, despues: o }); }
-  else { ({ error } = await sb.from("alumnados").upsert({ ...o, estado: "activo", fecha_baja: null }, { onConflict: "clave" })); if (!error) await log("agregar_alumno", o); }
+  if (editing) { o.corregido = true; ({ error } = await sb.from("alumnados").update(o).eq("id", editing.id)); if (!error) await log("Edición", { id: editing.id, antes: editing, despues: o }, o.nombre); }
+  else { ({ error } = await sb.from("alumnados").upsert({ ...o, estado: "activo", fecha_baja: null }, { onConflict: "clave" })); if (!error) await log("Alta", o, o.nombre); }
   if (error) return alert("No se pudo guardar: " + error.message);
   $("#dS").close(); load();
 };
@@ -142,7 +146,7 @@ $("#sDel").onclick = async () => {
   if (!confirm("¿Dar de baja a este alumno? Dejará de mostrarse, pero su registro se conserva.")) return;
   const { error } = await sb.from("alumnados").update({ estado: "baja", fecha_baja: new Date().toISOString() }).eq("id", editing.id);
   if (error) return alert("No se pudo dar de baja: " + error.message);
-  await log("baja_alumno", { id: editing.id, nombre: editing.nombre }); $("#dS").close(); load();
+  await log("Eliminación", { id: editing.id, tipo: "baja" }, editing.nombre); $("#dS").close(); load();
 };
 
 // ---------- Importación Excel / Google Sheets ----------
@@ -232,7 +236,7 @@ $("#iOk").onclick = async () => {
   const existentes = prev.length, reactivados = prev.filter(r => r.estado === "baja").length;
   const { error } = await sb.from("alumnados").upsert([...seen.values()], { onConflict: "clave" });
   if (error) return $("#iPrev").textContent = "Error al importar: " + error.message;
-  await log("importar_archivo", { alumnos: seen.size, ...base });
+  await log("Alta", { tipo: "importación", alumnos: seen.size, ...base });
   $("#dI").close(); load();
   alert(`Importación lista: ${seen.size - existentes} nuevos, ${existentes - reactivados} actualizados y ${reactivados} reactivados.`);
 };
