@@ -1,0 +1,187 @@
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LEVELS = ["Pre-A1","A1","A2","B1","B2","C1"];
+let user, rows = [], editing = null, parsed = [];
+
+// ---------- Sesión ----------
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  data.session ? start(data.session.user) : ($("#login").classList.remove("hide"), $("#app").classList.add("hide"));
+}
+$("#lBtn").onclick = async () => {
+  const { data, error } = await sb.auth.signInWithPassword({ email: $("#lEmail").value.trim(), password: $("#lPass").value });
+  if (error) return $("#lErr").textContent = "Correo o contraseña incorrectos.";
+  start(data.user);
+};
+$("#out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+function start(u) {
+  user = u; $("#login").classList.add("hide"); $("#app").classList.remove("hide");
+  $("#uMail").textContent = u.email; $("#uAv").textContent = (u.email[0] || "?").toUpperCase(); load();
+}
+
+// ---------- Datos ----------
+async function load() {
+  const { data, error } = await sb.from("alumnados").select("*").order("nombre").limit(5000);
+  $("#warn").classList.toggle("hide", !error);
+  if (error) $("#warn").textContent = "No se pudieron cargar los alumnos. Revisa tu conexión e inténtalo de nuevo.";
+  rows = data || []; fillFilters(); render();
+}
+async function log(accion, detalle) { await sb.from("historial_cambios").insert({ usuario_id: user.id, accion, detalle }); }
+
+// ---------- Filtros y tabla ----------
+const act = () => rows.filter(r => r.estado === "activo");
+const uniq = (k, r = act()) => [...new Set(r.map(x => x[k]).filter(Boolean))].sort();
+const allC = () => [...new Set([...CARRERAS, ...uniq("carrera")])];
+function opts(sel, first, vals, keep) {
+  sel.innerHTML = `<option value="">${first}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join("");
+  if (vals.includes(keep)) sel.value = keep;
+}
+function fillFilters() {
+  const selC = [...new Set([...CARRERAS, ...uniq("carrera")])].sort((a, b) => a.localeCompare(b, "es"));
+  const selM = [...new Set([...MODALIDADES, ...uniq("modalidad")])];
+  opts($("#fC"), "Todas las carreras", selC, $("#fC").value);
+  opts($("#fM"), "Todas las modalidades", selM, $("#fM").value);
+  opts($("#fN"), "Todos los niveles", LEVELS, $("#fN").value);
+  groups();
+  ["sCarrera", "iCar"].forEach(id => opts($("#" + id), "Selecciona una carrera", selC, $("#" + id).value));
+  ["sMod", "iMod"].forEach(id => opts($("#" + id), "Selecciona una modalidad", selM, $("#" + id).value));
+}
+function groups() {
+  const c = $("#fC").value, g = $("#fG");
+  g.disabled = !c;
+  opts(g, c ? "Todos los grupos" : "Selecciona una carrera", c ? uniq("grupo", act().filter(r => r.carrera === c)) : [], g.value);
+}
+["fQ", "fM", "fN", "fG"].forEach(i => $("#" + i).oninput = render);
+$("#fC").onchange = () => { $("#fG").value = ""; groups(); render(); };
+
+function render() {
+  const q = $("#fQ").value.toLowerCase(), f = { carrera: $("#fC").value, grupo: $("#fG").value, modalidad: $("#fM").value, nivel_cefr: $("#fN").value };
+  const list = act().filter(r => Object.keys(f).every(k => !f[k] || r[k] === f[k]) &&
+    (!q || [r.nombre, r.grupo, r.carrera, r.nivel_cefr].join(" ").toLowerCase().includes(q)));
+  const n = v => v == null ? "–" : v;
+  $("#tb").innerHTML = list.map((r, i) => `<tr>
+    <td class="n">${r.numero ?? i + 1}</td><td><b>${esc(r.nombre)}</b></td><td>${esc(r.carrera)}<div class="sm">${esc(r.grupo)} · ${esc(r.modalidad)}</div></td>
+    <td class="n">${n(r.total_listening)}</td><td class="n">${n(r.toeic_listening)}</td><td class="n">${n(r.total_reading)}</td><td class="n">${n(r.toeic_reading)}</td>
+    <td class="n"><b>${n(r.total_toeic)}</b>${r.corregido ? '<span class="cb">C</span>' : ""}</td>
+    <td>${r.nivel_cefr ? `<span class="badge L-${r.nivel_cefr}">${r.nivel_cefr}</span>` : "–"}</td>
+    <td><button class="btn" data-edit="${r.id}">Editar</button></td></tr>`).join("");
+  $("#emp").classList.toggle("hide", list.length > 0);
+  $("#cnt").textContent = `Mostrando ${list.length} de ${act().length} alumnos`;
+  const sc = list.map(r => r.total_toeic).filter(v => v != null), cnt = {};
+  list.forEach(r => r.nivel_cefr && (cnt[r.nivel_cefr] = (cnt[r.nivel_cefr] || 0) + 1));
+  $("#k1").textContent = list.length;
+  $("#k2").textContent = sc.length ? Math.round(sc.reduce((a, b) => a + +b, 0) / sc.length) : 0;
+  $("#k3").textContent = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || "–";
+  $("#k4").textContent = cnt.C1 || 0;
+}
+
+// ---------- Alta / edición ----------
+document.querySelectorAll("[data-x]").forEach(b => b.onclick = () => b.closest("dialog").close());
+const F = { nombre: "sNombre", carrera: "sCarrera", grupo: "sGrupo", modalidad: "sMod", periodo: "sPer", total_listening: "sTL", toeic_listening: "sSL", total_reading: "sTR", toeic_reading: "sSR", total_toeic: "sTT" };
+const normKey = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+const keyOf = (nombre, periodo) => normKey(nombre) + "|" + normKey(periodo);
+const num = v => (v === "" || v == null || isNaN(+v)) ? null : +v;
+function open(r) {
+  editing = r; $("#sT").textContent = r ? "Editar alumno" : "Agregar alumno"; $("#sDel").classList.toggle("hide", !r);
+  for (const k in F) $("#" + F[k]).value = r ? (r[k] ?? "") : (k === "periodo" ? "SEP-DIC 2025" : "");
+  $("#dS").showModal();
+}
+$("#tb").onclick = e => { const b = e.target.closest("[data-edit]"); if (b) open(rows.find(r => r.id === +b.dataset.edit)); };
+$("#bAdd").onclick = () => open(null);
+$("#sOk").onclick = async () => {
+  const o = {};
+  for (const k in F) { const v = $("#" + F[k]).value.trim(); o[k] = ["nombre", "carrera", "grupo", "modalidad", "periodo"].includes(k) ? v : num(v); }
+  if (!o.nombre) return alert("Escribe el nombre del alumno.");
+  o.clave = keyOf(o.nombre, o.periodo);
+  if (!editing && rows.some(r => r.clave === o.clave) && !confirm("Este alumno ya existe en ese periodo. ¿Actualizar el registro existente?")) return;
+  if (o.total_toeic == null && (o.toeic_listening != null || o.toeic_reading != null)) o.total_toeic = (o.toeic_listening || 0) + (o.toeic_reading || 0);
+  if (!okRow(o)) return alert("Revisa los datos: Total Listening/Reading 0–100, TOEIC Listening/Reading 0–495, Total TOEIC 0–990 y nombre de máximo 120 caracteres.");
+  let error;
+  if (editing) { o.corregido = true; ({ error } = await sb.from("alumnados").update(o).eq("id", editing.id)); await log("editar_alumno", { id: editing.id, antes: editing, despues: o }); }
+  else { ({ error } = await sb.from("alumnados").upsert({ ...o, estado: "activo", fecha_baja: null }, { onConflict: "clave" })); await log("agregar_alumno", o); }
+  if (error) return alert("No se pudo guardar: " + error.message);
+  $("#dS").close(); load();
+};
+$("#sDel").onclick = async () => {
+  if (!confirm("¿Dar de baja a este alumno? Dejará de mostrarse, pero su registro se conserva.")) return;
+  const { error } = await sb.from("alumnados").update({ estado: "baja", fecha_baja: new Date().toISOString() }).eq("id", editing.id);
+  if (error) return alert("No se pudo dar de baja: " + error.message);
+  await log("baja_alumno", { id: editing.id, nombre: editing.nombre }); $("#dS").close(); load();
+};
+
+// ---------- Importación Excel / Google Sheets ----------
+$("#bImp").onclick = () => { parsed = []; $("#iPrev").textContent = ""; $("#iOk").disabled = true; $("#iF").value = ""; $("#dI").showModal(); };
+const norm = c => String(c ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+const toN = v => { const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? null : n; };
+function parseWB(wb) {
+  const out = [];
+  for (const name of wb.SheetNames) {
+    const a = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
+    let h = -1, grupo = "", teacher = "";
+    for (let i = 0; i < Math.min(a.length, 30); i++) {
+      const row = a[i].map(norm);
+      const gi = row.findIndex(c => c.startsWith("GROUP"));
+      if (gi >= 0 && !grupo) grupo = (row[gi].split(":")[1] || "").trim() || row.slice(gi + 1).find(Boolean) || "";
+      const ti = row.findIndex(c => c.startsWith("TEACHER"));
+      if (ti >= 0 && !teacher) teacher = (row[ti].split(":")[1] || "").trim() || row.slice(ti + 1).find(Boolean) || "";
+      if (h < 0 && row.includes("NAME")) h = i;
+    }
+    if (h < 0) continue;
+    const H = a[h].map(norm), col = {};
+    H.forEach((t, i) => {
+      if (t === "NO." || t === "NO") col.no = i;
+      else if (t === "NAME") col.nombre = i;
+      else if (t.includes("TOTAL TOEIC")) col.tt = i;
+      else if (t.includes("LISTENING") && t.includes("SCORE")) col.sl = i;
+      else if (t.includes("LISTENING") && t.includes("TOTAL")) col.tl = i;
+      else if (/GRAMMAR|READING/.test(t) && t.includes("SCORE")) col.sr = i;
+      else if (/GRAMMAR|READING/.test(t) && t.includes("TOTAL")) col.tr = i;
+    });
+    for (let i = h + 1; i < a.length; i++) {
+      const nombre = String(a[i][col.nombre] ?? "").trim();
+      if (!nombre || !isNaN(+nombre)) continue;
+      const sl = toN(a[i][col.sl]), sr = toN(a[i][col.sr]); let tt = toN(a[i][col.tt]);
+      if (!tt && (sl || sr)) tt = (sl || 0) + (sr || 0);
+      out.push({ nombre, numero: toN(a[i][col.no]), teacher, grupo: grupo || "", total_listening: toN(a[i][col.tl]), toeic_listening: sl, total_reading: toN(a[i][col.tr]), toeic_reading: sr, total_toeic: tt || null });
+    }
+  }
+  return out;
+}
+const inR = (v, max) => v == null || (v >= 0 && v <= max);
+const okRow = r => r.nombre.length <= 120 && inR(r.total_listening, 100) && inR(r.total_reading, 100) && inR(r.toeic_listening, 495) && inR(r.toeic_reading, 495) && inR(r.total_toeic, 990);
+function show(list) {
+  if (list.length > 2000) { parsed = []; $("#iOk").disabled = true; return $("#iPrev").textContent = "El archivo tiene demasiadas filas (máximo 2000)."; }
+  parsed = list.filter(okRow); const bad = list.length - parsed.length;
+  const ok = list.filter(r => r.total_toeic).length;
+  $("#iPrev").textContent = list.length ? `Se leyeron ${list.length} alumnos (${ok} con puntaje TOEIC).${bad ? " " + bad + " se omitirán por tener datos fuera de rango." : ""}` : "No se encontró una tabla con la columna NAME.";
+  $("#iOk").disabled = !parsed.length;
+}
+$("#iF").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { e.target.value = ""; return $("#iPrev").textContent = "El archivo pesa más de 5 MB."; }
+  try { show(parseWB(XLSX.read(await f.arrayBuffer(), { type: "array" }))); } catch { $("#iPrev").textContent = "No se pudo leer el archivo."; }
+};
+$("#iLoad").onclick = async () => {
+  const m = $("#iU").value.match(/\/d\/([\w-]+)/), gid = $("#iU").value.match(/gid=(\d+)/);
+  if (!m) return $("#iPrev").textContent = "Enlace no válido.";
+  try {
+    const r = await fetch(`https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv${gid ? "&gid=" + gid[1] : ""}`);
+    if (!r.ok) throw 0; show(parseWB(XLSX.read(await r.text(), { type: "string" })));
+  } catch { $("#iPrev").textContent = "No se pudo leer. Comparte la hoja con «cualquiera con el enlace» o descárgala como .xlsx y súbela."; }
+};
+$("#iOk").onclick = async () => {
+  const base = { carrera: $("#iCar").value.trim(), modalidad: $("#iMod").value.trim(), periodo: $("#iPer").value.trim() };
+  if (!base.carrera || !base.modalidad || !base.periodo) return $("#iPrev").textContent = "Selecciona carrera y modalidad, y escribe el periodo.";
+  const seen = new Map();
+  parsed.forEach(r => { const k = keyOf(r.nombre, base.periodo); seen.set(k, { ...r, ...base, grupo: r.grupo || $("#iGru").value.trim(), clave: k, corregido: false, estado: "activo", fecha_baja: null }); });
+  const prev = [...seen.keys()].map(k => rows.find(r => r.clave === k)).filter(Boolean);
+  const existentes = prev.length, reactivados = prev.filter(r => r.estado === "baja").length;
+  const { error } = await sb.from("alumnados").upsert([...seen.values()], { onConflict: "clave" });
+  if (error) return $("#iPrev").textContent = "Error al importar: " + error.message;
+  await log("importar_archivo", { alumnos: seen.size, ...base });
+  $("#dI").close(); load();
+  alert(`Importación lista: ${seen.size - existentes} nuevos, ${existentes - reactivados} actualizados y ${reactivados} reactivados.`);
+};
+
+boot();
