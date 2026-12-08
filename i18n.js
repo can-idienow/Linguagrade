@@ -1,5 +1,11 @@
 // Idiomas: español (base) e inglés. Para agregar/corregir una traducción, edita EN o RULES.
 const EN = {
+  "¿Seguro que quieres cerrar sesión?": "Are you sure you want to sign out?",
+  "Es necesario adjuntar un archivo o pegar un enlace de Google Sheets.": "Attach a file or paste a Google Sheets link.",
+  "Presiona «Leer» y verifica que el enlace se haya leído antes de importar.": "Press “Read” and check the link was read before importing.",
+  "El archivo no trae el grupo. Escríbelo antes de importar.": "The file has no group. Enter it before importing.",
+  "Sin cambios en los datos.": "No data changed.",
+  "Aceptar": "OK", "Llena el grupo y todas las calificaciones.": "Fill in the group and all the scores.",
   "Inicia sesión con tu cuenta institucional": "Sign in with your institutional account",
   "Correo": "Email", "Contraseña": "Password", "Iniciar sesión": "Sign in", "Cerrar sesión": "Sign out",
   "Control universitario de idiomas": "University language control",
@@ -52,6 +58,9 @@ const EN = {
   "Archivos importados: máximo 5 MB y 2000 filas.": "Imported files: maximum 5 MB and 2000 rows.",
 };
 const RULES = [
+  [/^Alumno agregado: (.*)$/, "Student added: $1"],
+  [/^Alumno dado de baja: (.*)$/, "Student deactivated: $1"],
+  [/^Alumno actualizado: /, "Student updated: "],
   [/^Faltan columnas en la hoja: ([\s\S]*)$/, "Missing columns in the sheet: $1"],
   [/^Mostrando (\d+) de (\d+) alumnos$/, "Showing $1 of $2 students"],
   [/^No se pudo guardar: ([\s\S]*)$/, "Could not save: $1"],
@@ -59,8 +68,8 @@ const RULES = [
   [/^Error al importar: ([\s\S]*)$/, "Import error: $1"],
   [/^Escribe tu correo institucional \((.*)\)\.$/, "Enter your institutional email ($1)."],
   [/^Importación lista: (\d+) nuevos, (\d+) actualizados y (\d+) reactivados\.$/, "Import complete: $1 new, $2 updated and $3 reactivated."],
-  [/^Se leyeron (\d+) alumnos \((\d+) con puntaje TOEIC\)\.(?: (\d+) se omitirán por tener datos fuera de rango\.)?$/,
-    (m, a, b, c) => `${a} students read (${b} with a TOEIC score).` + (c ? ` ${c} will be skipped (out-of-range data).` : "")],
+  [/^Se leyeron (\d+) alumnos \((\d+) con puntaje TOEIC\)\.(?: (\d+) se omitirán por tener datos fuera de rango\.)?(?: (\d+) tenían puntajes arriba del máximo y se ajustaron\.)?$/,
+    (m, a, b, c, d) => `${a} students read (${b} with a TOEIC score).` + (c ? ` ${c} will be skipped (out-of-range data).` : "") + (d ? ` ${d} had scores above the maximum and were capped.` : "")],
 ];
 let LANG = localStorage.getItem("lang") === "en" ? "en" : "es";
 const t = s => {
@@ -76,9 +85,6 @@ const _tc = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
 ["iPrev", "warn", "lErr", "cnt", "sT"].forEach(id => Object.defineProperty(document.getElementById(id), "textContent", {
   get() { return _tc.get.call(this); }, set(v) { _tc.set.call(this, t(v)); }
 }));
-const _alert = window.alert.bind(window), _confirm = window.confirm.bind(window);
-window.alert = m => _alert(t(m)); window.confirm = m => _confirm(t(m));
-
 // Textos fijos de la página
 function applyLang() {
   document.documentElement.lang = LANG;
