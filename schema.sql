@@ -59,7 +59,14 @@ language sql stable as $$ select coalesce(auth.jwt() -> 'app_metadata' ->> 'rol'
 
 alter table public.alumnados enable row level security;
 alter table public.historial_cambios enable row level security;
-alter table if exists public.usuarios enable row level security;  -- sin políticas = cerrada a la API
+alter table if exists public.usuarios enable row level security;
+-- Cada cuenta puede leer únicamente su propia fila (la página la necesita para iniciar sesión)
+do $$ begin
+  if to_regclass('public.usuarios') is not null then
+    drop policy if exists usuarios_propio on public.usuarios;
+    create policy usuarios_propio on public.usuarios for select to authenticated using (id = auth.uid());
+  end if;
+end $$;
 
 drop policy if exists alumnados_auth on public.alumnados;
 drop policy if exists alumnados_sel on public.alumnados;

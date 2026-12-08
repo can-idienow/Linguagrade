@@ -48,3 +48,6 @@ dialog{border:none;border-radius:16px;padding:26px;width:min(560px,94vw)}dialog:
 details{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-top:8px}
 summary{cursor:pointer;font-weight:600}
 .grps{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.grps .btn{padding:6px 12px}
+
+.help{position:fixed;right:22px;bottom:22px;width:46px;height:46px;border-radius:50%;border:0;background:var(--pr);color:#fff;font-size:22px;font-weight:700;cursor:pointer}
+.rt{min-width:0}.rt td,.rt th{padding:8px 10px}

@@ -44,6 +44,7 @@ const EN = {
   "El archivo pesa más de 5 MB.": "The file is larger than 5 MB.",
   "El archivo tiene demasiadas filas (máximo 2000).": "The file has too many rows (maximum 2000).",
   "No se encontró una tabla con la columna NAME.": "No table with a NAME column was found.",
+  "Sin grupo asignado": "No group assigned",
   "Sin grupo": "No group", "Perfil": "Profile", "Ayuda": "Help", "Rangos permitidos": "Allowed ranges",
   "Campo": "Field", "Rango permitido": "Allowed range", "Puntaje Total TOEIC": "Total TOEIC score",
   "1 a 120 caracteres": "1 to 120 characters",
@@ -51,6 +52,7 @@ const EN = {
   "Archivos importados: máximo 5 MB y 2000 filas.": "Imported files: maximum 5 MB and 2000 rows.",
 };
 const RULES = [
+  [/^Faltan columnas en la hoja: ([\s\S]*)$/, "Missing columns in the sheet: $1"],
   [/^Mostrando (\d+) de (\d+) alumnos$/, "Showing $1 of $2 students"],
   [/^No se pudo guardar: ([\s\S]*)$/, "Could not save: $1"],
   [/^No se pudo dar de baja: ([\s\S]*)$/, "Could not deactivate: $1"],

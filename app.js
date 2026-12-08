@@ -52,7 +52,10 @@ function opts(sel, first, vals, keep) {
 function fillFilters() {
   const selC = [...new Set([...CARRERAS, ...uniq("carrera")])].sort((a, b) => a.localeCompare(b, "es"));
   const selM = [...new Set([...MODALIDADES, ...uniq("modalidad")])];
-  opts($("#fC"), "Todas las carreras", selC, $("#fC").value);
+  const keepC = $("#fC").value;
+  opts($("#fC"), "Todas las carreras", selC, keepC);
+  $("#fC").add(new Option(t("Sin grupo asignado"), NO_GROUP), 1);
+  if (keepC === NO_GROUP) $("#fC").value = NO_GROUP;
   opts($("#fM"), "Todas las modalidades", selM, $("#fM").value);
   opts($("#fN"), "Todos los niveles", LEVELS, $("#fN").value);
   groups();
@@ -62,7 +65,8 @@ function fillFilters() {
 function groups() {
   const c = $("#fC").value, g = $("#fG"), keep = g.value;
   const pool = c ? act().filter(r => r.carrera === c) : act();   // sin carrera elegida: todos los alumnos
-  g.disabled = false;
+  g.disabled = c === NO_GROUP;
+  if (g.disabled) { g.innerHTML = ""; return g.add(new Option(t("Sin grupo"), "")); }
   opts(g, "Todos los grupos", uniq("grupo", pool), keep);
   if (pool.some(r => !r.grupo)) {
     g.add(new Option(t("Sin grupo"), NO_GROUP), 1);              // "Sin grupo" justo debajo de "Todos los grupos"
@@ -74,15 +78,15 @@ $("#fC").onchange = () => { $("#fG").value = ""; groups(); render(); };
 
 function render() {
   const q = $("#fQ").value.toLowerCase(), f = { carrera: $("#fC").value, grupo: $("#fG").value, modalidad: $("#fM").value, nivel_cefr: $("#fN").value };
-  const list = act().filter(r => Object.keys(f).every(k => !f[k] || (k === "grupo" && f[k] === NO_GROUP ? !r.grupo : r[k] === f[k])) &&
+  const list = act().filter(r => Object.keys(f).every(k => !f[k] || (k === "carrera" && f[k] === NO_GROUP ? !r.grupo : k === "grupo" && f[k] === NO_GROUP ? !r.grupo : r[k] === f[k])) &&
     (!q || [r.nombre, r.grupo, r.carrera, r.nivel_cefr].join(" ").toLowerCase().includes(q)));
   const n = v => v == null ? "–" : v;
   $("#tb").innerHTML = list.map((r, i) => `<tr>
-    <td class="n">${r.numero ?? i + 1}</td><td><b>${esc(r.nombre)}</b></td><td>${esc(r.carrera)}<div class="sm">${esc(r.grupo)} · ${esc(r.modalidad)}</div></td>
+    <td class="n">${r.numero ?? i + 1}</td><td><b>${esc(r.nombre)}</b></td><td>${esc(r.carrera)}<div class="sm">${r.grupo ? esc(r.grupo) : t("Sin grupo")} · ${esc(r.modalidad)}</div></td>
     <td class="n">${n(r.total_listening)}</td><td class="n">${n(r.toeic_listening)}</td><td class="n">${n(r.total_reading)}</td><td class="n">${n(r.toeic_reading)}</td>
     <td class="n"><b>${n(r.total_toeic)}</b>${r.corregido ? '<span class="cb">C</span>' : ""}</td>
     <td>${r.nivel_cefr ? `<span class="badge L-${r.nivel_cefr}">${r.nivel_cefr}</span>` : "–"}</td>
-    <td><button class="btn" data-edit="${r.id}">Editar</button></td></tr>`).join("");
+    <td><button class="btn" data-edit="${r.id}">${t("Editar")}</button></td></tr>`).join("");
   $("#emp").classList.toggle("hide", list.length > 0);
   $("#cnt").textContent = `Mostrando ${list.length} de ${act().length} alumnos`;
   const sc = list.map(r => r.total_toeic).filter(v => v != null), cnt = {};
@@ -99,10 +103,13 @@ const F = { nombre: "sNombre", carrera: "sCarrera", grupo: "sGrupo", modalidad: 
 const normKey = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 const keyOf = (nombre, periodo) => normKey(nombre) + "|" + normKey(periodo);
 const num = v => (v === "" || v == null || isNaN(+v)) ? null : +v;
+function periodoActual(d = new Date()) {
+  return ["ENE-ABR", "MAY-AGO", "SEP-DIC"][Math.floor(d.getMonth() / 4)] + " " + d.getFullYear();
+}
 function open(r) {
   totalAuto = false;
   editing = r; $("#sT").textContent = r ? "Editar alumno" : "Agregar alumno"; $("#sDel").classList.toggle("hide", !r);
-  for (const k in F) $("#" + F[k]).value = r ? (r[k] ?? "") : (k === "periodo" ? "SEP-DIC 2025" : "");
+  for (const k in F) $("#" + F[k]).value = r ? (r[k] ?? "") : (k === "periodo" ? periodoActual() : "");
   $("#dS").showModal();
 }
 function updateTotalToeic() {
@@ -126,8 +133,8 @@ $("#sOk").onclick = async () => {
   if (o.total_toeic == null && (o.toeic_listening != null || o.toeic_reading != null)) o.total_toeic = (o.toeic_listening || 0) + (o.toeic_reading || 0);
   if (!okRow(o)) return alert("Revisa los datos: Total Listening/Reading 0–100, TOEIC Listening/Reading 0–495, Total TOEIC 0–990 y nombre de máximo 120 caracteres.");
   let error;
-  if (editing) { o.corregido = true; ({ error } = await sb.from("alumnados").update(o).eq("id", editing.id)); await log("editar_alumno", { id: editing.id, antes: editing, despues: o }); }
-  else { ({ error } = await sb.from("alumnados").upsert({ ...o, estado: "activo", fecha_baja: null }, { onConflict: "clave" })); await log("agregar_alumno", o); }
+  if (editing) { o.corregido = true; ({ error } = await sb.from("alumnados").update(o).eq("id", editing.id)); if (!error) await log("editar_alumno", { id: editing.id, antes: editing, despues: o }); }
+  else { ({ error } = await sb.from("alumnados").upsert({ ...o, estado: "activo", fecha_baja: null }, { onConflict: "clave" })); if (!error) await log("agregar_alumno", o); }
   if (error) return alert("No se pudo guardar: " + error.message);
   $("#dS").close(); load();
 };
@@ -139,16 +146,22 @@ $("#sDel").onclick = async () => {
 };
 
 // ---------- Importación Excel / Google Sheets ----------
-$("#bImp").onclick = () => { parsed = []; $("#iPrev").textContent = ""; $("#iOk").disabled = true; $("#iF").value = ""; $("#dI").showModal(); };
+$("#bImp").onclick = () => { parsed = []; $("#iPrev").textContent = ""; $("#iOk").disabled = true; $("#iF").value = ""; $("#iU").value = ""; $("#iPer").value = periodoActual(); $("#dI").showModal(); };
 const norm = c => String(c ?? "").toUpperCase().replace(/\s+/g, " ").trim();
 const toN = v => { const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? null : n; };
+const MESES = [[/SEPT?(EMBER|IEMBRE)?\W+(TO\W+)?DEC|SEP\w*\W+DIC/, "SEP-DIC"], [/JAN\w*\W+APR|ENE\w*\W+ABR/, "ENE-ABR"], [/MAY\w*\W+AUG|MAY\w*\W+AGO/, "MAY-AGO"]];
+const COLS = { tl: "TOTAL LISTENING", sl: "TOEIC SCORE LISTENING", tr: "TOTAL GRAMMAR/READING", sr: "TOEIC SCORE GRAMMAR/READING" };
+let sheetPeriod = "", missing = [];
 function parseWB(wb) {
   const out = [];
+  sheetPeriod = ""; missing = [];
   for (const name of wb.SheetNames) {
     const a = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
     let h = -1, grupo = "", teacher = "";
     for (let i = 0; i < Math.min(a.length, 30); i++) {
       const row = a[i].map(norm);
+      const text = row.join(" "), year = text.match(/\b20\d\d\b/), term = MESES.find(([re]) => re.test(text));
+      if (!sheetPeriod && year && term) sheetPeriod = term[1] + " " + year[0];
       const gi = row.findIndex(c => c.startsWith("GROUP"));
       if (gi >= 0 && !grupo) grupo = (row[gi].split(":")[1] || "").trim() || row.slice(gi + 1).find(Boolean) || "";
       const ti = row.findIndex(c => c.startsWith("TEACHER"));
@@ -166,6 +179,8 @@ function parseWB(wb) {
       else if (/GRAMMAR|READING/.test(t) && t.includes("SCORE")) col.sr = i;
       else if (/GRAMMAR|READING/.test(t) && t.includes("TOTAL")) col.tr = i;
     });
+    const faltan = Object.keys(COLS).filter(k => col[k] === undefined).map(k => COLS[k]);
+    if (faltan.length) { missing.push(...faltan); continue; }   // evita guardar puntajes vacíos sobre los existentes
     for (let i = h + 1; i < a.length; i++) {
       const nombre = String(a[i][col.nombre] ?? "").trim();
       if (!nombre || !isNaN(+nombre)) continue;
@@ -180,6 +195,8 @@ const inR = (v, max) => v == null || (v >= 0 && v <= max);
 const okRow = r => r.nombre.length <= 120 && inR(r.total_listening, 100) && inR(r.total_reading, 100) && inR(r.toeic_listening, 495) && inR(r.toeic_reading, 495) && inR(r.total_toeic, 990);
 function show(list) {
   if (list.length > 2000) { parsed = []; $("#iOk").disabled = true; return $("#iPrev").textContent = "El archivo tiene demasiadas filas (máximo 2000)."; }
+  if (missing.length) { parsed = []; $("#iOk").disabled = true; return $("#iPrev").textContent = "Faltan columnas en la hoja: " + [...new Set(missing)].join(", "); }
+  if (sheetPeriod) $("#iPer").value = sheetPeriod;
   parsed = list.filter(okRow); const bad = list.length - parsed.length;
   const ok = list.filter(r => r.total_toeic).length;
   $("#iPrev").textContent = list.length ? `Se leyeron ${list.length} alumnos (${ok} con puntaje TOEIC).${bad ? " " + bad + " se omitirán por tener datos fuera de rango." : ""}` : "No se encontró una tabla con la columna NAME.";
@@ -191,12 +208,20 @@ $("#iF").onchange = async e => {
   try { show(parseWB(XLSX.read(await f.arrayBuffer(), { type: "array" }))); } catch { $("#iPrev").textContent = "No se pudo leer el archivo."; }
 };
 $("#iLoad").onclick = async () => {
-  const m = $("#iU").value.match(/\/d\/([\w-]+)/), gid = $("#iU").value.match(/gid=(\d+)/);
+  const url = $("#iU").value.trim();
+  const m = url.match(/\/d\/([\w-]+)/), gid = url.match(/gid=(\d+)/);
+  parsed = []; $("#iOk").disabled = true;
   if (!m) return $("#iPrev").textContent = "Enlace no válido.";
   try {
-    const r = await fetch(`https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv${gid ? "&gid=" + gid[1] : ""}`);
-    if (!r.ok) throw 0; show(parseWB(XLSX.read(await r.text(), { type: "string" })));
-  } catch { $("#iPrev").textContent = "No se pudo leer. Comparte la hoja con «cualquiera con el enlace» o descárgala como .xlsx y súbela."; }
+    // "export" entrega las celdas tal cual; "gviz" adivina encabezados y puede borrar columnas
+    const r = await fetch(`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${gid ? "&gid=" + gid[1] : ""}`);
+    // Si la hoja no es pública, Google responde con una página de inicio de sesión (HTML)
+    if (!r.ok || (r.headers.get("content-type") || "").includes("text/html")) throw new Error("Sin acceso: " + r.status);
+    show(parseWB(XLSX.read(await r.text(), { type: "string", raw: true })));
+  } catch (err) {
+    console.error(err);
+    $("#iPrev").textContent = "No se pudo leer. Comparte la hoja con «cualquiera con el enlace» o descárgala como .xlsx y súbela.";
+  }
 };
 $("#iOk").onclick = async () => {
   const base = { carrera: $("#iCar").value.trim(), modalidad: $("#iMod").value.trim(), periodo: $("#iPer").value.trim() };
