@@ -1,5 +1,13 @@
 // Idiomas: español (base) e inglés. Para agregar/corregir una traducción, edita EN o RULES.
 const EN = {
+  "(se calcula automáticamente)": "(calculated automatically)",
+  "No se importarán:": "Will not be imported:",
+  "nombre de más de 120 caracteres": "name longer than 120 characters",
+  "tiene texto, comas o decimales en una calificación": "has text, commas or decimals in a score",
+  "le faltan calificaciones": "missing scores",
+  "tiene una calificación fuera de rango": "has a score out of range",
+  "el total no coincide con la suma": "total does not match the sum",
+  "Revisa los datos: Total Listening/Reading 0–100 y TOEIC Listening/Reading 0–495, sin decimales; nombre de máximo 120 caracteres.": "Check the data: Total Listening/Reading 0–100 and TOEIC Listening/Reading 0–495, no decimals; name up to 120 characters.",
   "¿Seguro que quieres cerrar sesión?": "Are you sure you want to sign out?",
   "Es necesario adjuntar un archivo o pegar un enlace de Google Sheets.": "Attach a file or paste a Google Sheets link.",
   "Presiona «Leer» y verifica que el enlace se haya leído antes de importar.": "Press “Read” and check the link was read before importing.",
