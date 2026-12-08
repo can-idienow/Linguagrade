@@ -36,3 +36,15 @@ dialog{border:none;border-radius:16px;padding:26px;width:min(560px,94vw)}dialog:
 #login{max-width:380px;margin:12vh auto;padding:30px}#login input{margin-bottom:14px}
 .hide{display:none!important}
 @media(max-width:800px){.filters{grid-template-columns:1fr 1fr}header{padding:12px}}
+
+.ic,.logo{display:grid;place-items:center}
+.ic svg,.logo svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.logo{color:#fff}
+.i1{background:#ece8fb;color:#6d4fe0}.i2{background:#dff3e6;color:#1f9d55}.i3{background:#fdf0cf;color:#d98e04}.i4{background:#dcecfb;color:#2b7fd1}
+
+.av{border:0;cursor:pointer;font:inherit;font-weight:600}
+.pv{font-weight:600;word-break:break-all}
+#pC{max-height:42vh;overflow:auto}
+details{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-top:8px}
+summary{cursor:pointer;font-weight:600}
+.grps{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.grps .btn{padding:6px 12px}

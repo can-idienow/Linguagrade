@@ -11,7 +11,7 @@
 <body>
 
 <section id="login" class="card hide">
-  <h2>LinguaGrade</h2><p class="sm">Inicia sesión con tu cuenta institucional</p>
+  <button class="btn langbtn" style="float:right">EN</button><h2>LinguaGrade</h2><p class="sm">Inicia sesión con tu cuenta institucional</p>
   <label>Correo</label><input id="lEmail" type="email">
   <label>Contraseña</label><input id="lPass" type="password">
   <p id="lErr" class="sm" style="color:#b42318"></p>
@@ -20,9 +20,9 @@
 
 <div id="app" class="hide">
 <header>
-  <div class="brand"><div class="logo"></div><div><b style="font-size:20px">LinguaGrade</b><div class="sm">Control universitario de idiomas</div></div></div>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></div><div><b style="font-size:20px">LinguaGrade</b><div class="sm">Control universitario de idiomas</div></div></div>
   <div class="c"><b>Universidad Tecnológica del Norte de Aguascalientes</b><div class="sm">UTNA · Rincón de Romos</div></div>
-  <div class="brand"><div class="r"><b id="uMail"></b><div class="sm">Coordinación de inglés</div></div><div class="av" id="uAv"></div><button class="btn" id="out">Cerrar sesión</button></div>
+  <div class="brand"><div class="r"><b id="uMail"></b><div class="sm">Coordinación de inglés</div></div><button class="av" id="uAv" title="Perfil"></button><button class="btn langbtn">EN</button><button class="btn" id="out">Cerrar sesión</button></div>
 </header>
 <div id="warn" class="hide"></div>
 <main>
@@ -31,10 +31,10 @@
     <div style="display:flex;gap:10px"><button class="btn" id="bImp">Importar Excel / Google Sheets</button><button class="btn p" id="bAdd">+ Agregar alumno</button></div>
   </div>
   <div class="kpis">
-    <div class="card kpi"><div class="ic"></div><div><b id="k1">0</b><span class="sm">En la selección actual</span></div></div>
-    <div class="card kpi"><div class="ic"></div><div><b><span id="k2">0</span> <span class="sm">/990</span></b><span class="sm">Promedio TOEIC (filtros)</span></div></div>
-    <div class="card kpi"><div class="ic"></div><div><b id="k3">–</b><span class="sm">Nivel más frecuente</span></div></div>
-    <div class="card kpi"><div class="ic"></div><div><b id="k4">0</b><span class="sm">Alumnos en C1</span></div></div>
+    <div class="card kpi"><div class="ic i1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><div><b id="k1">0</b><span class="sm">En la selección actual</span></div></div>
+    <div class="card kpi"><div class="ic i2"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></div><div><b><span id="k2">0</span> <span class="sm">/990</span></b><span class="sm">Promedio TOEIC (filtros)</span></div></div>
+    <div class="card kpi"><div class="ic i3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></div><div><b id="k3">–</b><span class="sm">Nivel más frecuente</span></div></div>
+    <div class="card kpi"><div class="ic i4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></div><div><b id="k4">0</b><span class="sm">Alumnos en C1</span></div></div>
   </div>
   <div class="card">
     <div class="ph"><h2>Directorio de alumnos</h2><div class="sm">Organiza y revisa los resultados académicos</div></div>
@@ -61,7 +61,7 @@
   <div><label>Modalidad</label><select id="sMod"></select></div><div><label>Periodo</label><input id="sPer" value="SEP-DIC 2025"></div>
   <div><label>Total Listening</label><input id="sTL" type="number"></div><div><label>TOEIC Listening</label><input id="sSL" type="number"></div>
   <div><label>Total Grammar/Reading</label><input id="sTR" type="number"></div><div><label>TOEIC Grammar/Reading</label><input id="sSR" type="number"></div></div>
-  <label>Total TOEIC <span class="sm">(si lo dejas vacío se suma Listening + Reading)</span></label><input id="sTT" type="number">
+  <label>Total TOEIC <span class="sm">(se calcula automáticamente; puedes editarlo)</span></label><input id="sTT" type="number">
   <div class="acts"><button class="btn d" id="sDel">Dar de baja</button><button class="btn" data-x>Cancelar</button><button class="btn p" id="sOk">Guardar</button></div>
 </dialog>
 
@@ -75,7 +75,18 @@
   <div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn p" id="iOk" disabled>Importar</button></div>
 </dialog>
 
+<button id="help" class="help hide" title="Ayuda">?</button>
+<dialog id="dH"><h2>Rangos permitidos</h2><div id="hC"></div><div class="acts"><button class="btn" data-x>Cerrar</button></div></dialog>
+<dialog id="dP"><h2>Mi perfil</h2>
+  <div class="g2"><div><label>Nombre</label><div id="pN" class="pv"></div></div><div><label>Rol</label><div id="pR" class="pv"></div></div></div>
+  <label>Correo</label><div id="pE" class="pv"></div>
+  <label style="margin-top:18px">Carreras registradas</label>
+  <p class="sm" style="margin:0 0 6px">Toca una carrera para ver sus grupos; toca un grupo para verlo en el directorio.</p>
+  <div id="pC"></div>
+  <div class="acts"><button class="btn" data-x>Cerrar</button></div>
+</dialog>
 <script src="config.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

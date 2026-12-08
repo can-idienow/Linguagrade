@@ -2,21 +2,33 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LEVELS = ["Pre-A1","A1","A2","B1","B2","C1"];
-let user, rows = [], editing = null, parsed = [];
+const NO_GROUP = "__FILTER_NO_GROUP__";
+let user, rows = [], editing = null, parsed = [], totalAuto = false;
 
 // ---------- Sesión ----------
+const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.toLowerCase().endsWith(DOMINIO_PERMITIDO);
+let profile = {};
+function showLogin(msg) { $("#app").classList.add("hide"); $("#help").classList.add("hide"); $("#login").classList.remove("hide"); $("#lErr").textContent = msg || ""; }
 async function boot() {
   const { data } = await sb.auth.getSession();
-  data.session ? start(data.session.user) : ($("#login").classList.remove("hide"), $("#app").classList.add("hide"));
+  data.session ? start(data.session.user) : showLogin();
 }
 $("#lBtn").onclick = async () => {
-  const { data, error } = await sb.auth.signInWithPassword({ email: $("#lEmail").value.trim(), password: $("#lPass").value });
+  const email = $("#lEmail").value.trim().toLowerCase();
+  if (!emailOk(email)) return $("#lErr").textContent = "Escribe tu correo institucional (" + DOMINIO_PERMITIDO + ").";
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: $("#lPass").value });
   if (error) return $("#lErr").textContent = "Correo o contraseña incorrectos.";
   start(data.user);
 };
+["lEmail", "lPass"].forEach(i => $("#" + i).onkeydown = e => { if (e.key === "Enter") $("#lBtn").click(); });
 $("#out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
-function start(u) {
-  user = u; $("#login").classList.add("hide"); $("#app").classList.remove("hide");
+async function start(u) {
+  // Comprobación de comodidad; el control real lo hacen las reglas (RLS) de la base de datos
+  const { data: p } = await sb.from("usuarios").select("nombre,email,rol,activo").eq("id", u.id).maybeSingle();
+  if (!emailOk(u.email || "") || !p || !p.activo || p.rol !== ROL_PERMITIDO) {
+    await sb.auth.signOut(); return showLogin("No tienes permiso para entrar a este sistema.");
+  }
+  profile = p; user = u; $("#login").classList.add("hide"); $("#app").classList.remove("hide"); $("#help").classList.remove("hide");
   $("#uMail").textContent = u.email; $("#uAv").textContent = (u.email[0] || "?").toUpperCase(); load();
 }
 
@@ -34,7 +46,7 @@ const act = () => rows.filter(r => r.estado === "activo");
 const uniq = (k, r = act()) => [...new Set(r.map(x => x[k]).filter(Boolean))].sort();
 const allC = () => [...new Set([...CARRERAS, ...uniq("carrera")])];
 function opts(sel, first, vals, keep) {
-  sel.innerHTML = `<option value="">${first}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join("");
+  sel.innerHTML = `<option value="">${t(first)}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join("");
   if (vals.includes(keep)) sel.value = keep;
 }
 function fillFilters() {
@@ -48,16 +60,21 @@ function fillFilters() {
   ["sMod", "iMod"].forEach(id => opts($("#" + id), "Selecciona una modalidad", selM, $("#" + id).value));
 }
 function groups() {
-  const c = $("#fC").value, g = $("#fG");
-  g.disabled = !c;
-  opts(g, c ? "Todos los grupos" : "Selecciona una carrera", c ? uniq("grupo", act().filter(r => r.carrera === c)) : [], g.value);
+  const c = $("#fC").value, g = $("#fG"), keep = g.value;
+  const pool = c ? act().filter(r => r.carrera === c) : act();   // sin carrera elegida: todos los alumnos
+  g.disabled = false;
+  opts(g, "Todos los grupos", uniq("grupo", pool), keep);
+  if (pool.some(r => !r.grupo)) {
+    g.add(new Option(t("Sin grupo"), NO_GROUP), 1);              // "Sin grupo" justo debajo de "Todos los grupos"
+    if (keep === NO_GROUP) g.value = NO_GROUP;
+  }
 }
 ["fQ", "fM", "fN", "fG"].forEach(i => $("#" + i).oninput = render);
 $("#fC").onchange = () => { $("#fG").value = ""; groups(); render(); };
 
 function render() {
   const q = $("#fQ").value.toLowerCase(), f = { carrera: $("#fC").value, grupo: $("#fG").value, modalidad: $("#fM").value, nivel_cefr: $("#fN").value };
-  const list = act().filter(r => Object.keys(f).every(k => !f[k] || r[k] === f[k]) &&
+  const list = act().filter(r => Object.keys(f).every(k => !f[k] || (k === "grupo" && f[k] === NO_GROUP ? !r.grupo : r[k] === f[k])) &&
     (!q || [r.nombre, r.grupo, r.carrera, r.nivel_cefr].join(" ").toLowerCase().includes(q)));
   const n = v => v == null ? "–" : v;
   $("#tb").innerHTML = list.map((r, i) => `<tr>
@@ -83,16 +100,27 @@ const normKey = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g
 const keyOf = (nombre, periodo) => normKey(nombre) + "|" + normKey(periodo);
 const num = v => (v === "" || v == null || isNaN(+v)) ? null : +v;
 function open(r) {
+  totalAuto = false;
   editing = r; $("#sT").textContent = r ? "Editar alumno" : "Agregar alumno"; $("#sDel").classList.toggle("hide", !r);
   for (const k in F) $("#" + F[k]).value = r ? (r[k] ?? "") : (k === "periodo" ? "SEP-DIC 2025" : "");
   $("#dS").showModal();
 }
+function updateTotalToeic() {
+  const total = $("#sTT"), listening = num($("#sSL").value), reading = num($("#sSR").value);
+  if (!totalAuto && total.value !== "") return;
+  if (listening == null && reading == null) { if (totalAuto) total.value = ""; totalAuto = false; return; }
+  total.value = (listening || 0) + (reading || 0);
+  totalAuto = true;
+}
+["sSL", "sSR"].forEach(id => $("#" + id).addEventListener("input", updateTotalToeic));
+$("#sTT").addEventListener("input", () => { totalAuto = false; });
 $("#tb").onclick = e => { const b = e.target.closest("[data-edit]"); if (b) open(rows.find(r => r.id === +b.dataset.edit)); };
 $("#bAdd").onclick = () => open(null);
 $("#sOk").onclick = async () => {
   const o = {};
   for (const k in F) { const v = $("#" + F[k]).value.trim(); o[k] = ["nombre", "carrera", "grupo", "modalidad", "periodo"].includes(k) ? v : num(v); }
   if (!o.nombre) return alert("Escribe el nombre del alumno.");
+  if (!o.carrera || !o.modalidad || !o.periodo) return alert("Selecciona carrera y modalidad, y escribe el periodo.");
   o.clave = keyOf(o.nombre, o.periodo);
   if (!editing && rows.some(r => r.clave === o.clave) && !confirm("Este alumno ya existe en ese periodo. ¿Actualizar el registro existente?")) return;
   if (o.total_toeic == null && (o.toeic_listening != null || o.toeic_reading != null)) o.total_toeic = (o.toeic_listening || 0) + (o.toeic_reading || 0);
@@ -184,4 +212,41 @@ $("#iOk").onclick = async () => {
   alert(`Importación lista: ${seen.size - existentes} nuevos, ${existentes - reactivados} actualizados y ${reactivados} reactivados.`);
 };
 
+// ---------- Perfil ----------
+function openProfile() {
+  $("#pN").textContent = profile.nombre || ""; $("#pE").textContent = profile.email || user.email; $("#pR").textContent = profile.rol || "";
+  const by = {};
+  act().forEach(r => { if (!r.carrera) return; const g = r.grupo || NO_GROUP; (by[r.carrera] ??= {})[g] = (by[r.carrera][g] || 0) + 1; });
+  const cars = Object.keys(by).sort((a, b) => a.localeCompare(b, "es"));
+  $("#pC").innerHTML = cars.length ? cars.map(c => {
+    const gs = Object.keys(by[c]).sort(), tot = gs.reduce((s, g) => s + by[c][g], 0);
+    return `<details><summary>${esc(c)} <span class="badge">${tot}</span></summary><div class="grps">
+      <button class="btn" data-car="${esc(c)}" data-gru="">${t("Ver toda la carrera")}</button>
+      ${gs.map(g => `<button class="btn" data-car="${esc(c)}" data-gru="${esc(g)}">${g === NO_GROUP ? t("Sin grupo") : esc(g)} · ${by[c][g]}</button>`).join("")}</div></details>`;
+  }).join("") : `<div class="sm">${t("Aún no hay carreras con alumnos registrados.")}</div>`;
+  $("#dP").showModal();
+}
+$("#uAv").onclick = openProfile;
+$("#pC").onclick = e => {
+  const b = e.target.closest("[data-car]"); if (!b) return;
+  $("#fQ").value = ""; $("#fM").value = ""; $("#fN").value = "";
+  $("#fC").value = b.dataset.car; groups(); $("#fG").value = b.dataset.gru; render();
+  $("#dP").close(); $("#fQ").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
+// ---------- Ayuda: rangos permitidos ----------
+// Los rangos de nivel deben coincidir con schema.sql (columna nivel_cefr)
+const RANGOS_NIVEL = [["Pre-A1", "< 120"], ["A1", "120 – 224"], ["A2", "225 – 549"], ["B1", "550 – 784"], ["B2", "785 – 944"], ["C1", "945 – 990"]];
+function openHelp() {
+  const campos = [["Total Listening", "0 – 100"], ["Total Grammar/Reading", "0 – 100"], ["TOEIC Listening", "0 – 495"], ["TOEIC Grammar/Reading", "0 – 495"],
+    ["Total TOEIC", "0 – 990"], ["Nombre", t("1 a 120 caracteres")], ["Modalidad", MODALIDADES.join(" / ")]];
+  const tb = (h, r) => `<table class="rt"><thead><tr><th>${t(h[0])}</th><th>${t(h[1])}</th></tr></thead><tbody>${r.map(x => `<tr><td>${t(x[0])}</td><td>${esc(x[1])}</td></tr>`).join("")}</tbody></table>`;
+  $("#hC").innerHTML = tb(["Campo", "Rango permitido"], campos)
+    + `<p style="margin:18px 0 6px"><b>${t("Nivel CEFR (se asigna solo según el Total TOEIC)")}</b></p>` + tb(["Nivel", "Puntaje Total TOEIC"], RANGOS_NIVEL)
+    + `<p class="sm">${t("Archivos importados: máximo 5 MB y 2000 filas.")}</p>`;
+  $("#dH").showModal();
+}
+$("#help").onclick = openHelp;
+
+applyLang();
 boot();

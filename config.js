@@ -29,3 +29,6 @@ const CARRERAS = [
   "Licenciatura en Tecnologías de la Información e Innovación Digital",
 ];
 const MODALIDADES = ["Escolarizada", "Mixta"];
+// ===== ACCESO =====
+const DOMINIO_PERMITIDO = "@utna.edu.mx";   // solo correos institucionales
+const ROL_PERMITIDO = "Developer";          // rol (tabla usuarios) que puede entrar
